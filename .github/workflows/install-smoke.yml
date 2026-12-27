@@ -1,0 +1,29 @@
+name: Linux clean install
+on:
+  push:
+    branches: [codex/linux-install, development, main]
+  pull_request:
+    branches: [development, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  first-chat:
+    name: Ubuntu 24.04 - clean install to first conversation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+      - uses: ai-action/setup-ollama@v2
+      - run: ollama pull qwen3:0.6b
+      # Only Ollama and the uv executable come from the runner.
+      - name: Install and test as the container's unprivileged Ubuntu user
+        run: |
+          docker run --rm --network host --user ubuntu -e HOME=/home/ubuntu \
+            -v "$(command -v uv):/usr/local/bin/uv:ro" \
+            -v "$PWD:/src:ro" ubuntu:24.04 bash /src/scripts/linux-smoke.sh
