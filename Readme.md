@@ -22,6 +22,28 @@ Grounded, citation-backed answers over your own research sources.
 
 This repository contains multiple packages that together make up the AI assistant, Klea.
 
+## Linux quickstart (Ubuntu 24.04)
+
+**No API key is needed for local Ollama.** Install [uv](https://docs.astral.sh/uv/getting-started/installation/)
+and start [Ollama](https://ollama.com/download/linux) on this machine.
+From the repository root, as a regular user, run:
+
+```bash
+./install.sh --pull
+~/.local/share/klea-linux/klea web
+```
+
+The first command downloads qwen3:0.6b if missing. Choose another model with
+`./install.sh --model NAME --pull`. Omit `--pull` to require an existing model.
+Use `./install.sh --openai` instead for hosted chat without Ollama. Select
+OpenAI in the web interface and enter your key in **Manage API keys**.
+Keep credentials out of Agent settings files.
+
+Run `./install.sh` again to update using the previous selection. Restart with
+the printed command (the path follows `XDG_DATA_HOME` if set). An explicit
+`KLEA_AGENT_ENV_FILE` or a local `klea_agent.env` takes precedence over installer
+defaults. No virtual environment activation or deployment submodules are needed.
+
 ## Why Klea
 
 Klea is a research assistant that grounds its answers in your own sources.

@@ -2,17 +2,16 @@
 # Run in a disposable Ubuntu container with uv and a loopback Ollama server.
 set -euo pipefail
 cd "$(mktemp -d)"
-cp -r /src/{agent_pkg,utils_pkg} .
-uv venv --python 3.12 .venv
-source .venv/bin/activate
-uv pip install ./utils_pkg './agent_pkg[ollama,nicegui]'
-uv pip check
+/src/install.sh --pull
+/src/install.sh
+prefix="$HOME/.local/share/klea-linux"
+export PATH="$prefix:$PATH"
 
 # Avoid importing from the checkout or picking up a sample profile.
 mkdir run
 cd run
 klea web --help
-timeout 60 python - <<'PY'
+timeout 60 "$prefix/venv/bin/python" - <<'PY'
 import asyncio
 
 from fastmcp import Client
@@ -30,13 +29,10 @@ async def check_tools():
 asyncio.run(check_tools())
 PY
 
-export KLEA_AGENT_CHAT_MODEL=ollama:qwen3:0.6b
-export KLEA_AGENT_PLAN_MODEL="$KLEA_AGENT_CHAT_MODEL"
-export KLEA_AGENT_TOOL_PICKER_MODEL="$KLEA_AGENT_CHAT_MODEL"
 klea-serve --host 127.0.0.1 --port 8006 &
 server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT
-timeout 120 python - <<'PY'
+timeout 120 "$prefix/venv/bin/python" - <<'PY'
 import time
 
 import httpx
@@ -54,4 +50,4 @@ kill -0 "$server"
 timeout 300 klea headless "What is two plus two? Reply with just the number." > answer.txt
 kill -0 "$server"
 cat answer.txt
-grep -Eiq '(^|[^[:alnum:]])(4|four)([^[:alnum:]]|$)' answer.txt
+grep -Eiq '^[[:space:]]*(4|four)[.!]?[[:space:]]*$' answer.txt
