@@ -1,14 +1,22 @@
 #!/usr/bin/env bash
 # Run in a disposable Ubuntu container without host networking or tools.
 set -euo pipefail
+if (( EUID == 0 )); then
+    for tool in curl zstd uv ollama; do
+        if command -v "$tool"; then echo "Unexpected preinstalled $tool"; exit 1; fi
+    done
+    [[ ! -s /etc/ssl/certs/ca-certificates.crt && ! -e /home/ubuntu/.local/share/klea-linux ]]
+    echo "Clean Ubuntu: no curl, CA bundle, zstd, uv, Ollama or Klea"
+    /src/install.sh --as-user ubuntu --pull
+    exec runuser -u ubuntu -- bash "$0"
+fi
 cd "$(mktemp -d)"
 prefix="$HOME/.local/share/klea-linux"
-for tool in uv ollama; do
-    if command -v "$tool"; then echo "Unexpected preinstalled $tool"; exit 1; fi
-done
-[[ ! -e $prefix && ! -e $HOME/.ollama ]]
-echo "Clean start: no uv, Ollama or Klea"
-/src/install.sh --pull
+[[ -O $prefix/venv && -O $prefix/tools/bin/ollama && -O $prefix/tools/bin/uv ]]
+[[ -s /etc/ssl/certs/ca-certificates.crt ]]
+command -v curl
+command -v zstd
+echo "Klea and both tools belong to $(id -un)"
 "$prefix/tools/bin/uv" --version
 "$prefix/tools/bin/ollama" --version
 curl -fsS http://127.0.0.1:11434/api/version

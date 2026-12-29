@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Install the Agent for the current Linux user without modifying system Python.
 set -euo pipefail
-umask 077
 root=$(cd -- "$(dirname -- "$0")" && pwd)
 prefix="${XDG_DATA_HOME:-$HOME/.local/share}/klea-linux"
+target=''
+args=("$@")
 model=''
 provider=''
 pull=false
@@ -11,18 +12,26 @@ pull=false
 fail() { printf 'Klea: %s\n' "$*" >&2; exit 1; }
 while (($#)); do
     case $1 in
+        --as-user)
+            [[ $EUID == 0 && $1 == "${args[0]}" && -z $target ]] || fail "Use --as-user NAME first, as root."
+            target=${2:?Specify a non-root account}
+            shift 2 ;;
         --model) model=${2:?Specify an Ollama model name}; shift 2 ;;
         --openai) provider=openai; shift ;;
         --pull) pull=true; shift ;;
         -h|--help)
             echo "Usage: ./install.sh [--model NAME] [--pull] | --openai"
+            echo "Minimal containers without sudo: run as root with --as-user NAME first."
             echo "Default: local Ollama, no API key. --pull downloads a missing model."
             echo "OpenAI: configure your API key in the web interface."
             exit 0 ;;
         *) fail "Unknown option $1. Run ./install.sh --help." ;;
     esac
 done
-[[ $(uname -s) == Linux && $EUID != 0 ]] || fail "Run as a regular Linux user without sudo."
+[[ $(uname -s) == Linux ]] || fail "This installer requires Linux."
+if (( EUID == 0 )); then
+    [[ -n $target && $(id -u -- "$target") -gt 0 ]] || fail "Run as a regular user or specify --as-user NAME."
+fi
 [[ $prefix == /* ]] || fail "Use an absolute XDG_DATA_HOME."
 
 if [[ -z $provider && -z $model && $pull == false && -f $prefix/defaults.env ]]; then
@@ -38,6 +47,28 @@ if [[ $provider == openai ]]; then
 fi
 model=${model:-qwen3:0.6b}
 [[ $model =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$ ]] || fail "Invalid Ollama model name."
+# Minimal Ubuntu containers have apt but no sudo. Only apt needs root.
+missing=()
+command -v curl >/dev/null || missing+=(curl)
+[[ -s /etc/ssl/certs/ca-certificates.crt || -s /etc/pki/tls/certs/ca-bundle.crt ]] || missing+=(ca-certificates)
+if [[ $provider == ollama ]] && ! command -v zstd >/dev/null; then
+    missing+=(zstd)
+fi
+if (( ${#missing[@]} )); then
+    command -v apt-get >/dev/null || fail "Install ${missing[*]} with your package manager and retry."
+    elevate=()
+    if (( EUID != 0 )); then
+        command -v sudo >/dev/null || fail "Ask an administrator to install ${missing[*]} and retry."
+        elevate=(sudo)
+    fi
+    echo "Installing missing Ubuntu packages: ${missing[*]}"
+    "${elevate[@]}" apt-get update -qq
+    "${elevate[@]}" apt-get install -y --no-install-recommends "${missing[@]}"
+fi
+if (( EUID == 0 )); then
+    exec runuser -u "$target" -- "$root/install.sh" "${args[@]:2}"
+fi
+umask 077
 echo "Installing Klea Agent ($provider) in $prefix"
 mkdir -p "$prefix"
 build=$(mktemp -d)

@@ -28,8 +28,10 @@ This repository contains multiple packages that together make up the AI assistan
 Ollama or downloads verified releases into Klea's own directory. It starts
 Ollama on loopback when needed, including after a reboot. Allow about
 1.8 GB for the Ollama download plus space for extraction and the model.
-For minimal Ubuntu images, first install the basic download tools with
-`sudo apt-get install ca-certificates curl zstd`.
+On Ubuntu, the installer uses sudo only for missing system packages
+(`curl`, `ca-certificates` and, for Ollama, `zstd`). In a minimal container
+without sudo, root can run `./install.sh --as-user ubuntu --pull` to install
+Klea under the existing ubuntu account.
 From the repository root, as a regular user, run:
 
 ```bash
