@@ -32,23 +32,29 @@ jobs:
       - name: Send a question in Chromium and verify the rendered answer
         timeout-minutes: 8
         run: |
-          mkdir browser-results
+          mkdir conversation-results
           docker run --rm --network container:klea --shm-size=1g \
             -v "$PWD/scripts/browser-smoke.cjs:/test.cjs:ro" \
-            -v "$PWD/browser-results:/results" \
+            -v "$PWD/conversation-results:/results" \
             mcr.microsoft.com/playwright:v1.56.1-noble bash -ec '
               cd /tmp
               npm install --no-audit --no-fund playwright@1.56.1
               NODE_PATH=/tmp/node_modules node /test.cjs
             '
+      - name: Verify an interactive terminal conversation and clean exit
+        timeout-minutes: 6
+        run: |
+          docker exec klea apt-get install -y --no-install-recommends tmux
+          docker exec -u ubuntu -w /home/ubuntu klea bash /src/scripts/terminal-smoke.sh
+          docker cp klea:/home/ubuntu/terminal.txt conversation-results/terminal.txt
       - name: Show web logs on failure
         if: failure()
         run: docker exec klea tail -100 /home/ubuntu/web.log || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: klea-browser
-          path: browser-results/
+          name: klea-conversations
+          path: conversation-results/
           retention-days: 7
       - name: Stop disposable Ubuntu container
         if: always()

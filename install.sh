@@ -105,8 +105,8 @@ if [[ ! -e $envdir ]]; then
     uv venv --python 3.12 "$envdir"
 fi
 [[ -x $envdir/bin/python ]] || fail "Incomplete environment at $envdir. Check its contents before retrying."
-extras=nicegui
-if [[ $provider == ollama ]]; then extras=nicegui,ollama; fi
+extras=nicegui,tui
+if [[ $provider == ollama ]]; then extras=nicegui,tui,ollama; fi
 # Build from writable copies even when the source checkout is read-only.
 cp -R "$root/agent_pkg" "$root/utils_pkg" "$build/"
 uv pip install --python "$envdir/bin/python" --reinstall-package klea-agent \
