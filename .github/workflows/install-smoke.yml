@@ -20,4 +20,36 @@ jobs:
           persist-credentials: false
       - name: Bootstrap uv, Ollama and Klea in isolated Ubuntu
         run: |
-          docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash /src/scripts/linux-smoke.sh
+          docker run -d --name klea -v "$PWD:/src:ro" ubuntu:24.04 sleep infinity
+          docker exec klea bash /src/scripts/linux-smoke.sh
+      - name: Start the installed web launcher as ubuntu
+        run: |
+          docker exec -d -u ubuntu -w /home/ubuntu klea bash -ec '
+            exec .local/share/klea-linux/klea web --no-open --nicegui-url 127.0.0.1:7860 > web.log 2>&1
+          '
+          docker exec klea curl -fsS --retry 60 --retry-connrefused --retry-delay 1 \
+            --max-time 5 http://127.0.0.1:7860/ -o /dev/null
+      - name: Send a question in Chromium and verify the rendered answer
+        timeout-minutes: 8
+        run: |
+          mkdir browser-results
+          docker run --rm --network container:klea --shm-size=1g \
+            -v "$PWD/scripts/browser-smoke.cjs:/test.cjs:ro" \
+            -v "$PWD/browser-results:/results" \
+            mcr.microsoft.com/playwright:v1.56.1-noble bash -ec '
+              cd /tmp
+              npm install --no-audit --no-fund playwright@1.56.1
+              NODE_PATH=/tmp/node_modules node /test.cjs
+            '
+      - name: Show web logs on failure
+        if: failure()
+        run: docker exec klea tail -100 /home/ubuntu/web.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: klea-browser
+          path: browser-results/
+          retention-days: 7
+      - name: Stop disposable Ubuntu container
+        if: always()
+        run: docker rm -f klea
