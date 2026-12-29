@@ -13,7 +13,7 @@ wait_for() {
     local deadline=$((SECONDS + $1))
     while (( SECONDS < deadline )); do
         screen=$(tmux capture-pane -p -t "$session")
-        if grep -Eq "$2" <<< "$screen"; then return 0; fi
+        if cut -c 1-90 <<< "$screen" | grep -Eq "$2"; then return 0; fi
         if [[ $(tmux display-message -p -t "$session" '#{pane_dead}') == 1 ]]; then break; fi
         sleep 0.5
     done
@@ -27,7 +27,8 @@ prompt='What is six plus six? Reply with just the number.'
 tmux send-keys -t "$session" -l "$prompt"
 wait_for 15 'Reply with just the number'
 tmux send-keys -t "$session" Enter
-wait_for 120 '^[^[:alnum:]]*(12|[Tt]welve)[.!]?[^[:alnum:]]*$'
+# The 150-column layout puts the inspector to the right of the transcript.
+wait_for 60 '^[[:space:]]*(12|[Tt]welve)[.!]?[[:space:]]*$'
 grep -Fq "$prompt" <<< "$screen"
 printf '%s\n' "$screen" > "$HOME/terminal.txt"
 echo "Terminal displayed the question and the correct reply"
