@@ -18,7 +18,7 @@ wait_for() {
         sleep 0.5
     done
     echo "Terminal did not display $2" >&2
-    printf '%s\n' "$screen" >&2
+    printf '%s\n' "$screen" | tee "$HOME/terminal.txt" >&2
     exit 1
 }
 
