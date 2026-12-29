@@ -18,11 +18,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@v7
-      - uses: ai-action/setup-ollama@v2
-      # Only Ollama and the uv executable come from the runner.
-      - name: Run install.sh and verify keyless chat as a regular user
+      - name: Bootstrap uv, Ollama and Klea in isolated Ubuntu
         run: |
-          docker run --rm --network host --user ubuntu -e HOME=/home/ubuntu \
-            -v "$(command -v uv):/usr/local/bin/uv:ro" \
-            -v "$PWD:/src:ro" ubuntu:24.04 bash /src/scripts/linux-smoke.sh
+          docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash -ec '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends ca-certificates curl zstd
+            exec runuser -u ubuntu -- bash /src/scripts/linux-smoke.sh
+          '

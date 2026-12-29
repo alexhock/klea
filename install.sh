@@ -38,9 +38,37 @@ if [[ $provider == openai ]]; then
 fi
 model=${model:-qwen3:0.6b}
 [[ $model =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$ ]] || fail "Invalid Ollama model name."
-command -v uv >/dev/null || fail "Install uv from https://docs.astral.sh/uv/getting-started/installation/ then rerun ./install.sh."
 echo "Installing Klea Agent ($provider) in $prefix"
 mkdir -p "$prefix"
+build=$(mktemp -d)
+trap 'rm -rf -- "$build"' EXIT
+tools="$prefix/tools"
+export PATH="$tools/bin:$PATH"
+mkdir -p "$tools/bin"
+
+# Verify official release archives before extraction. Keep tools private to Klea.
+download() {
+    command -v curl >/dev/null || fail "Install curl and ca-certificates, then retry."
+    curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$1" -o "$build/archive"
+    printf '%s  %s\n' "$2" "$build/archive" | sha256sum -c -
+}
+case $(uname -m) in
+    x86_64)
+        arch=amd64
+        uv_sha=5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
+        ollama_sha=af4d3fd9162092b20626fcf1c28903d45fffe4b32a58a10343121467122a802d ;;
+    aarch64)
+        arch=arm64
+        uv_sha=8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef
+        ollama_sha=9be76f2e6c315b9d60b4a4bdcf6620e91bb742ab238f0daffb71a4c8e110aaaa ;;
+    *) fail "Automatic installation supports x86_64 and aarch64 Linux." ;;
+esac
+if ! command -v uv >/dev/null; then
+    echo "Installing uv 0.14.0..."
+    bundle="uv-$(uname -m)-unknown-linux-gnu"
+    download "https://github.com/astral-sh/uv/releases/download/0.14.0/$bundle.tar.gz" "$uv_sha"
+    tar -xzf "$build/archive" -C "$tools/bin" --strip-components=1 "$bundle/uv"
+fi
 envdir="$prefix/venv"
 if [[ ! -e $envdir ]]; then
     uv venv --python 3.12 "$envdir"
@@ -49,14 +77,37 @@ fi
 extras=nicegui
 if [[ $provider == ollama ]]; then extras=nicegui,ollama; fi
 # Build from writable copies even when the source checkout is read-only.
-build=$(mktemp -d)
-trap 'rm -rf -- "$build"' EXIT
 cp -R "$root/agent_pkg" "$root/utils_pkg" "$build/"
 uv pip install --python "$envdir/bin/python" --reinstall-package klea-agent \
     --reinstall-package klea-utils "$build/utils_pkg" "$build/agent_pkg[$extras]"
 uv pip check --python "$envdir/bin/python"
 
 if [[ $provider == ollama ]]; then
+    if ! command -v ollama >/dev/null; then
+        command -v zstd >/dev/null || fail "Install zstd to extract Ollama, then retry."
+        echo "Installing Ollama 0.40.26 (about 1.8 GB download)..."
+        download "https://github.com/ollama/ollama/releases/download/v0.40.26/ollama-linux-$arch.tar.zst" "$ollama_sha"
+        tar --zstd -xf "$build/archive" -C "$tools"
+    fi
+    cat > "$prefix/start-ollama" <<'START'
+#!/usr/bin/env bash
+set -eu
+base=$(cd -- "$(dirname -- "$0")" && pwd)
+export PATH="$base/tools/bin:$PATH"
+ready() {
+    curl --noproxy '*' -fsS --max-time 2 http://127.0.0.1:11434/api/version 2>/dev/null | grep -q '"version"'
+}
+if ready; then exit 0; fi
+echo "Starting local Ollama..." >&2
+OLLAMA_HOST=127.0.0.1:11434 nohup ollama serve > "$base/ollama.log" 2>&1 </dev/null &
+for _ in {1..30}; do
+    if ready; then exit 0; fi
+    sleep 1
+done
+echo "Ollama did not start. Check $base/ollama.log and port 11434." >&2
+exit 1
+START
+    bash "$prefix/start-ollama"
     echo "Checking local Ollama (no API key required)..."
     "$envdir/bin/python" - "$model" "$pull" <<'PY'
 import sys
@@ -77,7 +128,7 @@ try:
             info = client.post("/api/show", json={"model": model})
         info.raise_for_status()
 except httpx.ConnectError:
-    sys.exit("Install Ollama from https://ollama.com/download/linux and start it with 'ollama serve', then retry.")
+    sys.exit("Ollama stopped responding. Check ollama.log and retry.")
 except httpx.HTTPError as error:
     sys.exit(f"Ollama check failed for {model}: {error}")
 PY
@@ -94,6 +145,9 @@ base=$(cd -- "$(dirname -- "$0")" && pwd)
 export PATH="$base/venv/bin:$PATH"
 if [[ ! -f klea_agent.env ]]; then
     export KLEA_AGENT_ENV_FILE="${KLEA_AGENT_ENV_FILE:-$base/defaults.env}"
+fi
+if [[ ${KLEA_AGENT_ENV_FILE:-} == "$base/defaults.env" && -s $base/defaults.env ]]; then
+    bash "$base/start-ollama"
 fi
 exec "$base/venv/bin/${0##*/}" "$@"
 SH

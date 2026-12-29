@@ -24,8 +24,12 @@ This repository contains multiple packages that together make up the AI assistan
 
 ## Linux quickstart (Ubuntu 24.04)
 
-**No API key is needed for local Ollama.** Install [uv](https://docs.astral.sh/uv/getting-started/installation/)
-and start [Ollama](https://ollama.com/download/linux) on this machine.
+**No API key is needed for local Ollama.** The installer reuses uv and
+Ollama or downloads verified releases into Klea's own directory. It starts
+Ollama on loopback when needed, including after a reboot. Allow about
+1.8 GB for the Ollama download plus space for extraction and the model.
+For minimal Ubuntu images, first install the basic download tools with
+`sudo apt-get install ca-certificates curl zstd`.
 From the repository root, as a regular user, run:
 
 ```bash

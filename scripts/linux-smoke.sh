@@ -1,10 +1,22 @@
 #!/usr/bin/env bash
-# Run in a disposable Ubuntu container with uv and a loopback Ollama server.
+# Run in a disposable Ubuntu container without host networking or tools.
 set -euo pipefail
 cd "$(mktemp -d)"
-/src/install.sh --pull
-/src/install.sh
 prefix="$HOME/.local/share/klea-linux"
+for tool in uv ollama; do
+    if command -v "$tool"; then echo "Unexpected preinstalled $tool"; exit 1; fi
+done
+[[ ! -e $prefix && ! -e $HOME/.ollama ]]
+echo "Clean start: no uv, Ollama or Klea"
+/src/install.sh --pull
+"$prefix/tools/bin/uv" --version
+"$prefix/tools/bin/ollama" --version
+curl -fsS http://127.0.0.1:11434/api/version
+echo
+stat -c '%i %Y' "$prefix/tools/bin/"{uv,ollama} > before
+/src/install.sh
+stat -c '%i %Y' "$prefix/tools/bin/"{uv,ollama} | diff before -
+echo "Repeat install reused both tools"
 export PATH="$prefix:$PATH"
 
 # Avoid importing from the checkout or picking up a sample profile.
