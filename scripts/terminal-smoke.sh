@@ -7,7 +7,7 @@ session=klea-test
 tmux new-session -d -s "$session" -x 150 -y 44
 trap 'tmux kill-session -t "$session" 2>/dev/null || true' EXIT
 tmux set-option -t "$session" remain-on-exit on
-tmux respawn-pane -k -t "$session" "$HOME/.local/share/klea-linux/klea tui --user-id terminal-smoke"
+tmux respawn-pane -k -t "$session" ' "$HOME/.local/share/klea-linux/klea" tui --user-id terminal-smoke; status=$?; echo "$status" > exit-code; exit "$status"'
 
 wait_for() {
     local deadline=$((SECONDS + $1))
@@ -37,7 +37,11 @@ wait_for 15 'Exit Klea'
 tmux send-keys -t "$session" Tab Enter
 for _ in {1..60}; do
     if [[ $(tmux display-message -p -t "$session" '#{pane_dead}') == 1 ]]; then
-        [[ $(tmux display-message -p -t "$session" '#{pane_dead_status}') == 0 ]]
+        if [[ ! -f exit-code || $(cat exit-code) != 0 ]]; then
+            echo "Terminal failed: $(cat exit-code || echo 'missing exit code')" >&2
+            tmux capture-pane -p -S -100 -t "$session" >&2
+            exit 1
+        fi
         echo "Terminal exited cleanly"
         exit 0
     fi
